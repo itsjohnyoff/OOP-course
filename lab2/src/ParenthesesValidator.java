@@ -7,6 +7,7 @@ public class ParenthesesValidator {
         this(new Logger("Parentheses"));
     }
 
+    // The caller can pass in a logger it already set up
     public ParenthesesValidator(Logger logger) {
         this.logger = Objects.requireNonNull(logger, "Logger cannot be null");
     }

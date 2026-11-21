@@ -24,47 +24,46 @@ public final class Agent {
     public Agent(String name, String personality, Memory memory, String baseUrl, String model) {
         this.name = name;
         this.personality = personality;
+        // Keep the same memory object that AgentMain created
         this.memory = memory;
+        // Each agent creates its own client and toolbox
         this.client = new LMStudioClient(baseUrl, model);
         this.toolbox = new Toolbox();
     }
 
-    public String chat(String userMessage) {
+    public String chat(String userMessage) throws IOException, InterruptedException {
         Message question = new Message("user", userMessage);
         List<Message> messages = new ArrayList<>();
+        // Send the instructions first followed by the chat history and the new question
         messages.add(systemMessage());
         messages.addAll(memory.getMessages());
         messages.add(question);
 
-        try {
-            int calls = 0;
-            while (true) {
-                String reply = ask(messages);
-                ToolCall toolCall = readToolCall(reply);
-                if (toolCall == null) {
-                    remember(question, reply);
-                    return reply;
-                }
-                if (calls == MAX_TOOL_CALLS) {
-                    logger.warn("Tool call limit reached (% per question)", MAX_TOOL_CALLS);
-                    return "I reached the tool call limit. Try asking again.";
-                }
-
-                // Keep tool messages with this question until the model gives a final reply.
-                calls++;
-                messages.add(new Message("assistant", reply));
-                messages.add(new Message("user", runTool(toolCall)));
+        // Count tool calls for this question only
+        int calls = 0;
+        while (true) {
+            String reply = ask(messages);
+            ToolCall toolCall;
+            try {
+                toolCall = readToolCall(reply);
+            } catch (IllegalArgumentException error) {
+                throw new IOException("Could not read the tool request: " + error.getMessage(), error);
             }
-        } catch (IOException error) {
-            logger.error("%", error.getMessage());
-            return "I couldn't get a reply. See the error above.";
-        } catch (InterruptedException error) {
-            Thread.currentThread().interrupt();
-            logger.error("The LM Studio request was interrupted.");
-            return "The request was interrupted.";
-        } catch (IllegalArgumentException error) {
-            logger.error("Could not read the tool request: %", error.getMessage());
-            return "I couldn't read the tool request. Try asking again.";
+            // Save the exchange once the model gives a final answer
+            if (toolCall == null) {
+                remember(question, reply);
+                return reply;
+            }
+            if (calls == MAX_TOOL_CALLS) {
+                logger.warn("Tool call limit reached (% per question)", MAX_TOOL_CALLS);
+                return "I reached the tool call limit. Try asking again.";
+            }
+
+            // Keep tool messages with this question until the model gives a final reply.
+            calls++;
+            messages.add(new Message("assistant", reply));
+            // Put the tool result in a user message for the next request
+            messages.add(new Message("user", runTool(toolCall)));
         }
     }
 
@@ -107,6 +106,7 @@ public final class Agent {
             throw new IllegalArgumentException("Missing closing brace");
         }
 
+        // Read the JSON between the braces even if the model added extra text
         JsonObject request;
         try {
             request = JSON.fromJson(reply.substring(start, end + 1), JsonObject.class);
@@ -137,7 +137,7 @@ public final class Agent {
             logger.trace("Tool % returned %", call.name(), result);
             return "Tool " + call.name() + " returned: " + result;
         } catch (IllegalArgumentException | ArithmeticException error) {
-            logger.error("Tool % failed: %", call.name(), error.getMessage());
+            // Send the error back so the model can respond to it
             return "Tool " + call.name() + " failed: " + error.getMessage();
         }
     }

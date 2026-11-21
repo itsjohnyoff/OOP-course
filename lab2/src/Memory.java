@@ -9,6 +9,7 @@ public final class Memory {
         this.capacity = capacity;
     }
 
+    // Each tier creates a new memory object with an empty history
     public static Memory tier1() {
         return new Memory(2);
     }
@@ -29,10 +30,12 @@ public final class Memory {
         }
         messages.add(question);
         messages.add(answer);
+        // The agent uses this to tell whether old messages were dropped
         return full;
     }
 
     public List<Message> getMessages() {
+        // Give the agent a copy so it cannot change the stored history
         return List.copyOf(messages);
     }
 }

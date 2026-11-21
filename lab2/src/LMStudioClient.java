@@ -15,6 +15,7 @@ import java.util.List;
 
 // AI-assisted: LM Studio integration
 public final class LMStudioClient {
+    // Send field names such as max_tokens in the form the server expects
     private static final Gson JSON = new GsonBuilder()
             .setFieldNamingPolicy(FieldNamingPolicy.LOWER_CASE_WITH_UNDERSCORES)
             .setStrictness(Strictness.STRICT)
@@ -33,6 +34,7 @@ public final class LMStudioClient {
     }
 
     public LMResponse send(List<Message> messages) throws IOException, InterruptedException {
+        // With streaming off we get the whole answer in one response
         String body = JSON.toJson(new ChatRequest(model, messages, false, 0, 384));
         HttpRequest request = HttpRequest.newBuilder(endpoint)
                 .header("Content-Type", "application/json")
@@ -63,6 +65,7 @@ public final class LMStudioClient {
         if (data == null || data.choices() == null || data.choices().isEmpty() || data.usage() == null) {
             throw new IOException("LM Studio reply is missing a choice or token counts.");
         }
+        // LM Studio includes the reply inside the first choice
         Choice first = data.choices().getFirst();
         Message message = first == null ? null : first.message();
         Usage usage = data.usage();

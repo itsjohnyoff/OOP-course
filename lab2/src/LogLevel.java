@@ -27,6 +27,7 @@ public enum LogLevel {
             "A problem occurred"
     );
 
+    // A higher number means a more serious log message
     private final int severity;
     private final String[] phrases;
 

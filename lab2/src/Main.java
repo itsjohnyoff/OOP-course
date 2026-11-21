@@ -27,6 +27,7 @@ public class Main {
             }
         }
 
+        // The summary uses a logger with its own default formatter and sink
         Logger summaryLog = new Logger("Summary");
         summaryLog.info("% of % strings are valid", validCount, inputs.length);
     }

@@ -45,6 +45,7 @@ public class Formatter {
                     result.append(name);
                     break;
                 case 'm':
+                    // Copy the message as text including any %n inside it
                     result.append(message);
                     break;
                 case 'r':
@@ -67,6 +68,7 @@ public class Formatter {
         return result.toString();
     }
 
+    // Fill plain % spots in the message before applying the log pattern
     String expandMessage(String message, Object... values) {
         Objects.requireNonNull(values, "Message values cannot be null");
         if (message.indexOf('%') < 0) {

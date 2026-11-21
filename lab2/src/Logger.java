@@ -33,6 +33,7 @@ public class Logger {
             return;
         }
 
+        // Fill the message first then format the whole line and send it to the sink
         String expanded = formatter.expandMessage(message, values);
         sink.write(formatter.format(messageLevel, name, expanded));
     }

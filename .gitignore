@@ -12,3 +12,7 @@ out-test/
 !.idea/runConfigurations/Lab_1_Logging_Library.xml
 lab1/.idea/
 IntelliJ IDEA*/
+
+# Lab 3 generated files
+lab3/target/
+lab3/**/*.log

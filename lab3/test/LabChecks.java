@@ -1,0 +1,93 @@
+import com.google.gson.JsonParser;
+
+import java.util.ArrayList;
+import java.util.List;
+
+public class LabChecks {
+    public static void main(String[] args) throws NoStationException {
+        checkQueue(new CircularQueue<>(2));
+        checkQueue(new LinkedQueue<>());
+        checkQueue(new StackQueue<>());
+        checkFullQueue();
+        checkStations();
+        checkLogger();
+        System.out.println("Lab checks passed.");
+    }
+
+    private static void checkQueue(Queue<Integer> queue) {
+        check(queue.dequeue() == null, "empty queue");
+        queue.enqueue(10);
+        queue.enqueue(20);
+        check(queue.size() == 2 && queue.dequeue() == 10, "FIFO start");
+        queue.enqueue(30);
+        check(queue.dequeue() == 20 && queue.dequeue() == 30 && queue.isEmpty(), "FIFO after adding");
+        queue.enqueue(40);
+        check(queue.dequeue() == 40, "reuse after emptying");
+    }
+
+    private static void checkFullQueue() {
+        Queue<String> queue = new CircularQueue<>(1);
+        queue.enqueue("first");
+        check(queue.isFull(), "circular queue reports full");
+        try {
+            queue.enqueue("second");
+            throw new AssertionError("full queue accepted a second item");
+        } catch (QueueFullException expected) {
+            check("first".equals(queue.dequeue()), "full queue keeps the first item");
+        }
+    }
+
+    private static void checkStations() throws NoStationException {
+        Stats stats = new Stats();
+        Logger logger = new Logger("Check", LogLevel.ERROR, new PatternFormatter(), line -> { });
+        CarStation express = new CarStation("express", new CircularQueue<>(1),
+                new GasStation(stats, logger), new NoDining(), logger);
+        CarStation east = new CarStation("east", new LinkedQueue<>(),
+                new GasStation(stats, logger), new PeopleDinner(stats, logger), logger);
+        CarStation north = new CarStation("north", new StackQueue<>(),
+                new ElectricStation(stats, logger), new RobotDinner(stats, logger), logger);
+
+        Dispatcher dispatcher = new Dispatcher(List.of(express, east, north), 5, logger);
+        dispatcher.dispatch(new Car(1, CarType.GAS, Passengers.PEOPLE, false, 15));
+        dispatcher.dispatch(new Car(2, CarType.GAS, Passengers.PEOPLE, false, 20));
+        dispatcher.dispatch(new Car(3, CarType.GAS, Passengers.PEOPLE, true, 30));
+        dispatcher.dispatch(new Car(4, CarType.ELECTRIC, Passengers.ROBOTS, true, 24));
+        check(express.isFull(), "express has the first car waiting");
+        dispatcher.finish();
+
+        var summary = stats.summary(null, 0, 0);
+        check(summary.get("SERVED").equals(4), "all cars served");
+        check(summary.get("GAS").equals(3), "gas count from two stations");
+        check(summary.get("DINING").equals(2), "people and robot dinners");
+
+        try {
+            dispatcher.dispatch(new Car(5, CarType.ELECTRIC, Passengers.PEOPLE, true, 22));
+            throw new AssertionError("wrong station accepted the car");
+        } catch (NoStationException expected) {
+            check(expected.getMessage().contains("car 5"), "unserved car log reason");
+        }
+    }
+
+    private static void checkLogger() {
+        List<String> primary = new ArrayList<>();
+        List<String> second = new ArrayList<>();
+        try (AsyncSink async = new AsyncSink(second::add)) {
+            Sink sink = new MultiSink(List.of(primary::add, async));
+            Logger logger = new Logger("Check", LogLevel.INFO, new JsonFormatter(), sink);
+            logger.trace("Hidden");
+            logger.info("Quoted % with newline\nand a slash \\", "\"text\"");
+            logger.warn("Second");
+        }
+        check(primary.size() == 2, "minimum level filters TRACE");
+        check(primary.equals(second), "both sinks got the same lines in order");
+        String message = JsonParser.parseString(primary.getFirst()).getAsJsonObject()
+                .get("message").getAsString();
+        check(message.equals("Quoted \"text\" with newline\nand a slash \\"), "JSON escapes special characters");
+    }
+
+    private static void check(boolean condition, String label) {
+        if (!condition) {
+            throw new AssertionError(label);
+        }
+    }
+}

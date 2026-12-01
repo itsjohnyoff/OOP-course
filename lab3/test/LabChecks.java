@@ -1,16 +1,20 @@
 import com.google.gson.JsonParser;
 
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 
 public class LabChecks {
-    public static void main(String[] args) throws NoStationException {
+    public static void main(String[] args) throws NoStationException, IOException {
         checkQueue(new CircularQueue<>(2));
         checkQueue(new LinkedQueue<>());
         checkQueue(new StackQueue<>());
         checkFullQueue();
         checkStations();
         checkLogger();
+        checkJsonReader();
         System.out.println("Lab checks passed.");
     }
 
@@ -83,6 +87,38 @@ public class LabChecks {
         String message = JsonParser.parseString(primary.getFirst()).getAsJsonObject()
                 .get("message").getAsString();
         check(message.equals("Quoted \"text\" with newline\nand a slash \\"), "JSON escapes special characters");
+    }
+
+    private static void checkJsonReader() throws IOException {
+        Path file = Files.createTempFile("lab3-cars-", ".json");
+        JsonCarReader reader = new JsonCarReader();
+        Logger logger = new Logger("Check", LogLevel.ERROR, new PatternFormatter(), line -> { });
+        String cars = """
+                [
+                  {"id":1,"type":"GAS","passengers":"PEOPLE","isDining":false,"consumption":15},
+                  {"id":2,"type":"GAS","passengers":null,"isDining":false,"consumption":15}
+                ]
+                """;
+        try {
+            for (String valid : List.of(cars, "{\"cars\":" + cars + "}")) {
+                Files.writeString(file, valid);
+                CarBatch batch = reader.read(file, logger);
+                check(batch.cars().size() == 1 && batch.rejected() == 1,
+                        "reader keeps valid cars and counts bad records");
+            }
+            for (String malformed : List.of("[{id:1}]", cars + " true")) {
+                Files.writeString(file, malformed);
+                try {
+                    reader.read(file, logger);
+                    throw new AssertionError("reader accepted malformed JSON");
+                } catch (IOException expected) {
+                    check(expected.getMessage().startsWith("Could not read JSON in "),
+                            "reader reports malformed JSON");
+                }
+            }
+        } finally {
+            Files.deleteIfExists(file);
+        }
     }
 
     private static void check(boolean condition, String label) {

@@ -1,22 +1,26 @@
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
-import com.google.gson.JsonParser;
+import com.google.gson.Strictness;
 
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
 public class JsonCarReader implements CarReader {
+    private static final Gson JSON = new GsonBuilder().setStrictness(Strictness.STRICT).create();
+
     @Override
     public CarBatch read(Path path, Logger logger) throws IOException {
         CarInput input = new CarInput(logger);
         try (var file = Files.newBufferedReader(path)) {
-            JsonElement root = JsonParser.parseReader(file);
-            if (root.isJsonObject() && root.getAsJsonObject().has("cars")) {
+            JsonElement root = JSON.fromJson(file, JsonElement.class);
+            if (root != null && root.isJsonObject() && root.getAsJsonObject().has("cars")) {
                 root = root.getAsJsonObject().get("cars");
             }
-            if (!root.isJsonArray()) {
+            if (root == null || !root.isJsonArray()) {
                 throw new IOException("Expected an array of cars in " + path);
             }
             int index = 0;

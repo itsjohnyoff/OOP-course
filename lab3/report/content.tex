@@ -1,0 +1,106 @@
+% UTM cover
+\begin{titlepage}
+\centering
+\vspace*{4mm}
+\includegraphics[width=28mm]{images/Im1.png}\par
+\vspace{7mm}
+{\large\bfseries Technical University of Moldova\par}
+{\normalsize Faculty of Computers, Informatics and Microelectronics\par}
+{\normalsize Department of Software Engineering and Automation\par}
+\vspace{28mm}
+{\Large\bfseries Zavtoni Ion\par}
+{\large FAF-252\par}
+\vspace{21mm}
+{\fontsize{38}{44}\selectfont\bfseries Report\par}
+\vspace{4mm}
+{\LARGE\itshape Lab 3: The Car Station\par}
+\vspace{3mm}
+{\Large\bfseries Object Oriented Programming\par}
+{\large Programming language: Java\par}
+\vfill
+\begin{flushright}
+Checked by:\\
+\textbf{Dominic Flocea}
+\end{flushright}
+\vspace{25mm}
+{\large Chi\c{s}in\u{a}u -- 2026\par}
+\end{titlepage}
+\setcounter{page}{1}
+\hypersetup{pageanchor=true}
+\linespread{1.02}\small
+\setlength{\parskip}{5pt}
+
+\section{Interfaces}
+
+\begin{tabularx}{\textwidth}{@{}p{32mm}Y@{}}
+\toprule
+\textbf{Interface} & \textbf{Implementations} \\
+\midrule
+\code{Sink} & \code{ConsoleSink}, \code{FileSink}, \code{MultiSink}, \code{AsyncSink} \\
+\code{Formatter} & \code{PatternFormatter}, \code{JsonFormatter} \\
+\code{CarReader} & \code{LinesCarReader}, \code{JsonCarReader} \\
+\code{Queue<T>} & \code{CircularQueue}, \code{LinkedQueue}, \code{StackQueue} \\
+\code{Refuelable} & \code{ElectricStation}, \code{GasStation} \\
+\code{Dineable} & \code{PeopleDinner}, \code{RobotDinner}, \code{NoDining} \\
+\bottomrule
+\end{tabularx}
+
+When \code{Logger} calls \code{sink.write(line)}, Java runs the method for the object held in \code{sink}. With console and file logging, that object is a \code{MultiSink}. Its \code{write} then passes the same line to both sinks. The config picks the objects when the program starts, and Java picks the matching method at run time.
+
+\code{LoggerFactory} chooses the formatter and sinks. \code{StationFactory} chooses the queues and services. \code{Main} chooses the reader from the input extension. The checks in \code{LabChecks} also create concrete objects to test them directly.
+
+\section{Null Object}
+
+A missing restaurant could be represented by \code{null}. Then every station would have to check for it before calling the restaurant.
+
+\begin{lstlisting}
+return fuel.accepts(car.type()) && (!car.isDining()
+        || (dining != null && dining.accepts(car.passengers())));
+\end{lstlisting}
+
+The actual station gets a \code{NoDining} object for \code{NONE}. Its \code{accepts} method returns \code{false}, and its \code{serveDinner} method does nothing. The check becomes:
+
+\begin{lstlisting}
+return fuel.accepts(car.type()) && (!car.isDining()
+        || dining.accepts(car.passengers()));
+\end{lstlisting}
+
+One other place for the same idea would be a silent sink. It could accept a log line and do nothing when logging is turned off.
+
+\section{Exceptions}
+
+\code{InvalidCarException} describes a bad record. The reader logs the reason and keeps reading. \code{NoStationException} goes from \code{Dispatcher} to \code{Main}, which logs the car as unserved. A full \code{CircularQueue} throws \code{QueueFullException} if someone tries to add to it anyway. The dispatcher checks for room first, and \code{LabChecks} tests the exception directly. An empty queue returns \code{null}, because an empty queue is normal and the queue never stores null items.
+
+\code{StationFactory} catches a \code{ConfigException} for one bad station and keeps the usable stations. A missing file, malformed config, invalid logger setting, or config with zero usable stations ends the run with a short error. A bad car or station can be skipped because the rest of the input can still be used. When a file sink has no \code{log.file}, it defaults to \code{app.log} and logs a warning.
+
+\newpage
+\section{Results}
+
+The input and reference numbers came from the \href{https://github.com/domeeno/oo-live-coding/tree/main/h03-car-service-generators}{course generator}. Each case started with 30 valid cars. The reference column shows the valid and rejected counts from \code{stats.json}. The program's column adds the unserved count.
+
+\begin{tabularx}{\textwidth}{@{}rrlYY@{}}
+\toprule
+\textbf{Seed} & \textbf{Chaos} & \textbf{Config} &
+\textbf{Reference valid / rejected} & \textbf{Program served / rejected / unserved} \\
+\midrule
+42 & 0  & \code{good}   & 30 / 0  & 30 / 0 / 0 \\
+42 & 5  & \code{good}   & 30 / 5  & 30 / 5 / 0 \\
+42 & 5  & \code{json}   & 30 / 5  & 30 / 5 / 0 \\
+42 & 5  & \code{broken} & 30 / 5  & 13 / 5 / 17 \\
+7  & 0  & \code{broken} & 30 / 0  & 14 / 0 / 16 \\
+7  & 10 & \code{good}   & 30 / 10 & 30 / 10 / 0 \\
+99 & 25 & \code{json}   & 30 / 25 & 30 / 25 / 0 \\
+\bottomrule
+\end{tabularx}
+
+All fields in the reference matched for the good and JSON configs in all five input sets tested. For seed 42 with five broken cars, both versions served 15 electric and 15 gas cars. There were 15 cars with people, 15 with robots, and 16 dinners split 8 and 8. Total consumption was 445 for electric and 460 for gas. \code{Stats} adds these values when the services actually run.
+
+The broken config loses three stations. East has a queue named \code{teleport}, west has an unsupported fuel type, and south has no circular queue capacity. For seed 42 with five broken cars, car 1 wanted dinner at a gas station. The remaining gas station, tiny, has no restaurant. Car 5 was electric and did not need dinner, but the only electric queue was already full. That run could serve 9 electric and 4 gas cars. The 17 unserved cars explain the difference from the reference.
+
+\section{Reflection}
+
+The part that needed the most checking was telling a rejected car apart from an unserved one. A rejected car has bad input. An unserved car is valid, but the dispatcher has nowhere to put it. Checking that served, rejected and unserved add up to the total made the broken run easier to follow. A next improvement would be to save the five-car fallback case as a test that also checks the warning when express fills up.
+
+\subsection*{Bonus}
+
+With \code{log.async=true}, the file sink writes on a background thread. On normal exit, \code{close()} puts a stop marker behind the pending lines and waits for the writer to finish. If the process crashes, the lines still waiting in the queue can be lost. Those are usually the most recent lines before the crash.
